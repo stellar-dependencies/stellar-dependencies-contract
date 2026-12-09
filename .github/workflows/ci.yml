@@ -38,3 +38,15 @@ jobs:
 
       - name: Test
         run: forge test -vvv
+
+      - name: Lint
+        run: forge lint
+
+      - name: Gas snapshot
+        run: forge snapshot --check --no-match-path "test/*.invariants.t.sol" --fuzz-seed 1
+
+      - name: ABI is up to date
+        run: ./scripts/export-abi.sh --check
+
+      - name: Docs build
+        run: forge doc --build
