@@ -10,6 +10,12 @@ contract ShortlistRegistry {
     /// @notice Tracks whether an address is shortlisted.
     mapping(address => bool) public isShortlisted;
 
+    /// @dev Enumerable list of shortlisted addresses (order not guaranteed).
+    address[] private _shortlisted;
+
+    /// @dev 1-based position of each address in `_shortlisted`; 0 means absent.
+    mapping(address => uint256) private _positionOf;
+
     /// @notice Emitted when the owner is set at deployment.
     /// @param owner The initial owner.
     event Initialized(address indexed owner);
@@ -51,14 +57,32 @@ contract ShortlistRegistry {
         if (account == address(0)) revert ZeroAddress();
         if (isShortlisted[account]) revert AlreadyShortlisted();
         isShortlisted[account] = true;
+        _shortlisted.push(account);
+        _positionOf[account] = _shortlisted.length;
         emit Shortlisted(account, msg.sender);
     }
 
     /// @notice Remove an address from the shortlist.
+    /// @dev Uses swap-and-pop, so removal is O(1) and does not preserve order.
     /// @param account The address to remove.
     function remove(address account) external onlyOwner {
         if (!isShortlisted[account]) revert NotShortlisted();
+        uint256 index = _positionOf[account] - 1;
+        uint256 lastIndex = _shortlisted.length - 1;
+        if (index != lastIndex) {
+            address last = _shortlisted[lastIndex];
+            _shortlisted[index] = last;
+            _positionOf[last] = index + 1;
+        }
+        _shortlisted.pop();
+        delete _positionOf[account];
         isShortlisted[account] = false;
         emit Unshortlisted(account, msg.sender);
+    }
+
+    /// @notice Number of currently shortlisted addresses.
+    /// @return The size of the shortlist.
+    function shortlistedCount() external view returns (uint256) {
+        return _shortlisted.length;
     }
 }
