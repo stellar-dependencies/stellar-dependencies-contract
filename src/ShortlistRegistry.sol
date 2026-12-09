@@ -7,6 +7,9 @@ contract ShortlistRegistry {
     /// @notice Owner allowed to mutate the registry.
     address public owner;
 
+    /// @notice Maximum number of addresses accepted by a single batch call.
+    uint256 public constant MAX_BATCH_SIZE = 100;
+
     /// @notice Tracks whether an address is shortlisted.
     mapping(address => bool) public isShortlisted;
 
@@ -40,6 +43,12 @@ contract ShortlistRegistry {
     /// @param index The requested index.
     /// @param length The current shortlist length.
     error IndexOutOfBounds(uint256 index, uint256 length);
+    /// @notice A batch call was given no addresses.
+    error EmptyBatch();
+    /// @notice A batch call exceeded MAX_BATCH_SIZE.
+    /// @param size The number of addresses supplied.
+    /// @param max The maximum allowed.
+    error BatchTooLarge(uint256 size, uint256 max);
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
@@ -66,6 +75,17 @@ contract ShortlistRegistry {
     /// @param account The address to remove.
     function remove(address account) external onlyOwner {
         _remove(account);
+    }
+
+    /// @notice Add several addresses to the shortlist in one transaction.
+    /// @dev All-or-nothing: if any address is invalid or already shortlisted
+    ///      (including duplicates within `accounts`) the whole call reverts.
+    /// @param accounts The addresses to shortlist.
+    function addMany(address[] calldata accounts) external onlyOwner {
+        _checkBatch(accounts.length);
+        for (uint256 i = 0; i < accounts.length; ++i) {
+            _add(accounts[i]);
+        }
     }
 
     /// @notice Number of currently shortlisted addresses.
@@ -108,6 +128,12 @@ contract ShortlistRegistry {
         for (uint256 i = offset; i < end; ++i) {
             page[i - offset] = _shortlisted[i];
         }
+    }
+
+    /// @dev Validate a batch length against the configured bounds.
+    function _checkBatch(uint256 size) private pure {
+        if (size == 0) revert EmptyBatch();
+        if (size > MAX_BATCH_SIZE) revert BatchTooLarge(size, MAX_BATCH_SIZE);
     }
 
     /// @dev Shared implementation for single and batch adds.
