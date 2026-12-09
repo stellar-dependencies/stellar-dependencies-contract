@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity 0.8.24;
 
 /// @title ShortlistRegistry
 /// @notice On-chain registry of shortlisted addresses with owner-gated writes.
