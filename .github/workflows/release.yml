@@ -14,17 +14,22 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Install Foundry
         uses: foundry-rs/foundry-toolchain@v1
         with:
           version: stable
 
-      - name: Build contracts
-        run: forge build
+      - name: Test
+        run: forge test
 
       - name: Export ABI
-        run: bash scripts/export-abi.sh
+        run: ./scripts/export-abi.sh
+
+      - name: Committed ABI matches the release build
+        run: git diff --exit-code -- abi/ShortlistRegistry.json
 
       - name: Verify ABI artifact exists
         run: test -f abi/ShortlistRegistry.json
