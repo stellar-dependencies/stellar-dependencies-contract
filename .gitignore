@@ -1,8 +1,21 @@
+# Foundry build output
 out/
 cache/
 broadcast/
+
+# Local secrets and OS noise
 .env
+.env.*
+!.env.example
 .DS_Store
+
+# Coverage output
+lcov.info
+coverage-summary.txt
+report/
+
+# Generated docs (forge doc)
+docs/book/
 
 # Gas snapshot baseline must be committed (do not ignore)
 !.gas-snapshot
@@ -10,9 +23,3 @@ broadcast/
 # Exported ABI artifacts are versioned and committed for release attachment
 !abi/
 !abi/**
-
-# Foundry dependencies (managed via git submodules)
-lib/
-
-# Keep submodule gitlinks tracked
-!lib/**/.gitkeep

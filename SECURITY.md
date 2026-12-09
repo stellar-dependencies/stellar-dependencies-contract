@@ -8,29 +8,28 @@ The optional on-chain contract does not manage or send funds. For the intended b
 
 Please report security vulnerabilities privately through GitHub's private vulnerability reporting form:
 
-https://github.com/OWNER/REPO/security/advisories/new
+https://github.com/stellar-dependencies/stellar-dependencies-contract/security/advisories/new
 
-Replace `OWNER/REPO` with the actual repository owner and name before publishing. Private vulnerability reporting must be enabled in the repository settings (Settings → Security → Private vulnerability reporting → Enable) for this form to be active.
+Private vulnerability reporting must be enabled in the repository settings (Settings → Security → Private vulnerability reporting → Enable) for this form to be active.
 
 Do not open public issues containing secrets or vulnerability details. If a token or other secret is leaked, rotate it immediately. No maintainer contact address is invented in this template.
 
 ## Access control model
 
-The application distinguishes three roles. Access rules are enforced in code and covered by tests that prove unauthorized callers are rejected.
+The on-chain `ShortlistRegistry` uses a single owner with a two-step transfer.
+See [`docs/adr/0002-access-control.md`](docs/adr/0002-access-control.md) for the rationale.
 
-| Role      | Create entries | Change entries | Remove entries | Read entries |
-|-----------|----------------|----------------|----------------|--------------|
-| anonymous | no             | no             | no             | yes          |
-| editor    | yes            | yes            | no             | yes          |
-| admin     | yes            | yes            | yes            | yes          |
+| Role          | add / addMany | remove / removeMany | transferOwnership / cancel | acceptOwnership | Read |
+|---------------|---------------|---------------------|----------------------------|-----------------|------|
+| anyone        | no            | no                  | no                         | no              | yes  |
+| pending owner | no            | no                  | no                         | yes             | yes  |
+| owner         | yes           | yes                 | yes                        | no*             | yes  |
 
-- **anonymous** callers may only read entries. Any attempt to create, change or remove an entry is rejected.
-- **editor** callers may create and change entries but may not remove them.
-- **admin** callers may create, change and remove entries.
-- Roles are assigned server-side; callers cannot elevate their own role via request input.
-- Every mutating request is authorized before any state change occurs, and rejected requests produce no side effects.
+\* Only the nominated `pendingOwner` can accept.
 
-The corresponding tests assert that anonymous and under-privileged callers are rejected for each mutating operation.
+- Unauthorized callers are rejected with `NotOwner()` / `NotPendingOwner()` before any state change.
+- The owner can never be set to the zero address, and the contract has no renounce function.
+- Every privileged function has a test proving unauthorized callers are rejected (`test/ShortlistRegistry.t.sol`).
 
 ## Input validation limits
 

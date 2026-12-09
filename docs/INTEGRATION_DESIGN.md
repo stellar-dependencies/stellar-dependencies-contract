@@ -78,7 +78,7 @@ sponsoring gas). Which role it plays is exactly what §5 compares.
 | **Frontend** | Builds the transaction intent and displays state. | Malicious/incorrect intent; phishing UI; wrong contract address. |
 | **Backend** (if present) | May validate, index, or relay. | Censorship, incorrect indexing, or (if relaying) submitting unintended txs. |
 | **Contract** | Enforces ownership and validity of shortlist updates. | Bugs allow unauthorised writes or fund loss. |
-| **Registry owner** | Deploys/upgrades the contract, may hold admin roles. | Privileged misuse; upgrade to malicious logic. |
+| **Registry owner** | Deploys the contract and curates the shortlist; can hand ownership to another address (two-step). | Privileged misuse of add/remove; key compromise. No upgrade path exists (ADR 0001). |
 
 Key principle: **the wallet is the only party that should ever hold user keys.**
 The frontend and backend must be treated as untrusted by the contract; the
@@ -91,7 +91,7 @@ contract must independently verify `msg.sender`/ownership.
 | User writes shortlist directly via wallet | **User** | Standard self-custody model. |
 | User writes via backend relay | **User** (signed) or **Backend/Sponsor** (meta-tx) | Depends on relaying model; see §5. |
 | Backend reads / indexes events | **Nobody** (off-chain reads are free) | Read-only. |
-| Contract admin actions (deploy, upgrade, config) | **Registry owner** | Privileged operations. |
+| Contract admin actions (deploy, add/remove, ownership transfer) | **Registry owner** | Privileged operations. |
 | Gasless / sponsored writes | **Sponsor** (backend or third party) | Requires meta-transactions or a paymaster; adds trust assumptions. |
 
 ## 5. Integration Options (compared, not chosen)

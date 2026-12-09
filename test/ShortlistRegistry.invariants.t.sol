@@ -20,16 +20,20 @@ import {ShortlistRegistry} from "../src/ShortlistRegistry.sol";
 ///  I3. Owner integrity: the registry owner is never the zero address and never
 ///      changes without an explicit ownership transfer call.
 ///
-///  I4. Removal is idempotent: once an address is removed it is no longer
-///      shortlisted, and removing an already-removed address does not revert or
-///      re-add it.
+///  I4. Removal is final: once an address is removed it is no longer
+///      shortlisted until it is explicitly added again. Removing a non-member
+///      reverts with NotShortlisted and leaves state unchanged.
 ///
-///  I5. Add is idempotent: adding an already-shortlisted address does not create
-///      duplicates and leaves the membership set unchanged.
+///  I5. No duplicate adds: adding an already-shortlisted address reverts with
+///      AlreadyShortlisted, so the membership set never contains duplicates.
 ///
 ///  I6. Bounded growth: the shortlisted set only grows via successful `add`
 ///      calls and only shrinks via successful `remove` calls, so its size is
-///      always <= the total number of successful add calls.
+///      always <= the total number of successful add calls and never exceeds
+///      MAX_SHORTLIST_SIZE.
+///
+///  I7. Index consistency: every position in the enumerable list holds an
+///      address for which isShortlisted() is true.
 ///
 /// These invariants are exercised by a handler contract that performs bounded
 /// random calls against the registry. The handler tracks the set of addresses it
@@ -50,8 +54,12 @@ contract ShortlistRegistryHandler is Test {
     /// @notice Total number of successful remove calls performed by the handler.
     uint256 public removeCalls;
 
-    constructor(ShortlistRegistry _registry, address[] memory _actors) {
+    /// @notice Owner the handler acts as when mutating the registry.
+    address public owner;
+
+    constructor(ShortlistRegistry _registry, address _owner, address[] memory _actors) {
         registry = _registry;
+        owner = _owner;
         for (uint256 i = 0; i < _actors.length; i++) {
             actors.push(_actors[i]);
         }
@@ -82,12 +90,13 @@ contract ShortlistRegistryHandler is Test {
     function add(uint256 seed) external {
         address who = _actorAt(seed);
         (bool found,) = _indexOfExpected(who);
+        // Duplicates revert by design; skip them so the run keeps making progress.
+        if (found) return;
 
+        vm.prank(owner);
         registry.add(who);
 
-        if (!found) {
-            expectedShortlisted.push(who);
-        }
+        expectedShortlisted.push(who);
         addCalls++;
     }
 
@@ -95,17 +104,35 @@ contract ShortlistRegistryHandler is Test {
     function remove(uint256 seed) external {
         address who = _actorAt(seed);
         (bool found, uint256 index) = _indexOfExpected(who);
+        // Removing a non-member reverts by design; skip it.
+        if (!found) return;
 
+        vm.prank(owner);
         registry.remove(who);
 
-        if (found) {
-            uint256 last = expectedShortlisted.length - 1;
-            if (index != last) {
-                expectedShortlisted[index] = expectedShortlisted[last];
-            }
-            expectedShortlisted.pop();
+        uint256 last = expectedShortlisted.length - 1;
+        if (index != last) {
+            expectedShortlisted[index] = expectedShortlisted[last];
         }
+        expectedShortlisted.pop();
         removeCalls++;
+    }
+
+    /// @notice Number of completed ownership transfers.
+    uint256 public ownershipTransfers;
+
+    /// @notice Hand ownership to a new address via the two-step flow.
+    function rotateOwner(uint256 seed) external {
+        address next = address(uint160(bound(seed, 1, type(uint160).max)));
+        if (next == owner) return;
+
+        vm.prank(owner);
+        registry.transferOwnership(next);
+        vm.prank(next);
+        registry.acceptOwnership();
+
+        owner = next;
+        ownershipTransfers++;
     }
 
     /// @notice Randomly add or remove based on the seed.
@@ -134,7 +161,7 @@ contract ShortlistRegistryInvariantTest is Test {
         actors[3] = address(0x4);
         actors[4] = address(0x5);
 
-        handler = new ShortlistRegistryHandler(registry, actors);
+        handler = new ShortlistRegistryHandler(registry, owner, actors);
 
         // Only the handler should drive state changes during invariant runs.
         targetContract(address(handler));
@@ -158,11 +185,7 @@ contract ShortlistRegistryInvariantTest is Test {
                     break;
                 }
             }
-            assertEq(
-                registry.isShortlisted(who),
-                expected,
-                "I1: registry membership disagrees with expected model"
-            );
+            assertEq(registry.isShortlisted(who), expected, "I1: registry membership disagrees with expected model");
         }
     }
 
@@ -179,9 +202,11 @@ contract ShortlistRegistryInvariantTest is Test {
         }
     }
 
-    /// @notice I3: owner is never the zero address.
+    /// @notice I3: owner is never zero and only changes via the two-step flow.
     function invariant_OwnerNotZero() public view {
         assertTrue(registry.owner() != address(0), "I3: owner is zero address");
+        assertEq(registry.owner(), handler.owner(), "I3: owner changed outside an ownership transfer");
+        assertEq(registry.pendingOwner(), address(0), "I3: transfer left a dangling pending owner");
     }
 
     /// @notice I4: removed addresses are not shortlisted.
@@ -212,10 +237,20 @@ contract ShortlistRegistryInvariantTest is Test {
 
     /// @notice I6: shortlisted set size is bounded by successful add calls.
     function invariant_BoundedGrowth() public view {
-        assertLe(
+        assertLe(registry.shortlistedCount(), handler.addCalls(), "I6: shortlisted count exceeds total add calls");
+        assertLe(registry.shortlistedCount(), registry.MAX_SHORTLIST_SIZE(), "I6: shortlist exceeds cap");
+        assertEq(
             registry.shortlistedCount(),
-            handler.addCalls(),
-            "I6: shortlisted count exceeds total add calls"
+            handler.addCalls() - handler.removeCalls(),
+            "I6: count != successful adds - successful removes"
         );
+    }
+
+    /// @notice I7: every enumerated entry is a live member.
+    function invariant_IndexConsistency() public view {
+        uint256 count = registry.shortlistedCount();
+        for (uint256 i = 0; i < count; i++) {
+            assertTrue(registry.isShortlisted(registry.shortlistedAt(i)), "I7: enumerated entry not shortlisted");
+        }
     }
 }
