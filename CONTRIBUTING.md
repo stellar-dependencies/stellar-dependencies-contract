@@ -1,6 +1,30 @@
 # Contributing
 
-Create a focused branch, implement your change, run `forge build` and `forge test`, and describe the behavior change in a pull request.
+Create a focused branch, implement your change, and describe the behavior change in a pull request.
+
+## Setup
+
+```sh
+git clone --recurse-submodules https://github.com/stellar-dependencies/stellar-dependencies-contract
+# or, in an existing clone:
+git submodule update --init --recursive
+```
+
+## Before opening a pull request
+
+Run the same checks as CI:
+
+```sh
+forge fmt --check
+forge lint
+forge build
+forge test
+forge snapshot --check --no-match-path "test/*.invariants.t.sol" --fuzz-seed 1
+./scripts/export-abi.sh --check
+```
+
+If a gas change is intended, regenerate the snapshot with
+`forge snapshot --no-match-path "test/*.invariants.t.sol" --fuzz-seed 1` and commit it.
 
 Never commit credentials or real wallet keys. Contributions use the project's MIT license.
 
@@ -26,7 +50,7 @@ Review the summary before opening a pull request. New or changed code should be 
 
 ### Minimum coverage threshold
 
-CI runs `forge coverage` on every pull request and fails the build if coverage drops below the enforced minimum threshold. The threshold value is defined in the CI configuration; check the workflow file for the current number. Pull requests that reduce coverage below the threshold will not be merged.
+CI runs `forge coverage` on every pull request and fails the build if coverage drops below the enforced minimum threshold. The threshold is `MIN_COVERAGE` in `.github/workflows/coverage.yml` (currently 80% of lines in `src/`). Pull requests that reduce coverage below the threshold will not be merged.
 
 ### Where to find the published coverage summary
 
@@ -34,14 +58,14 @@ The coverage summary is published as part of the CI run for each pull request. O
 
 ## Access control
 
-Who can create, change, or remove entries is defined by the project's access control model, documented in the access control ADR (see `docs/adr/`). Review the documented roles and permissions before changing any state-mutating function, and keep the documentation in sync with the code when access rules change.
+Who can add or remove entries is defined by the access control model in [`docs/adr/0002-access-control.md`](docs/adr/0002-access-control.md). Review the documented roles and permissions before changing any state-mutating function, and keep the documentation in sync with the code when access rules change.
 
 ## Contract interface changes
 
 If your change modifies the contract interface (functions, events, errors, or structs), regenerate the published ABI so downstream consumers stay in sync:
 
 1. Run `forge build`.
-2. Run `scripts/export-abi.sh` to export the ABI as JSON.
+2. Run `./scripts/export-abi.sh` to export the ABI as JSON (`--check` verifies it without writing).
 3. Commit the regenerated `abi/ShortlistRegistry.json` alongside your change.
 
 The ABI file is versioned and attached to each release, so keeping it up to date in the same pull request ensures a stable interface for backend and frontend consumers.
