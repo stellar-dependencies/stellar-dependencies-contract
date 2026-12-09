@@ -484,6 +484,33 @@ contract ShortlistRegistryTest is Test {
     }
 
     // ---------------------------------------------------------------------
+    // Fuzz and non-goals
+    // ---------------------------------------------------------------------
+
+    function testFuzz_AddThenRemove_RoundTrips(address account) public {
+        vm.assume(account != address(0));
+        _addAs(account);
+        assertTrue(registry.isShortlisted(account));
+        vm.prank(owner);
+        registry.remove(account);
+        assertFalse(registry.isShortlisted(account));
+        assertEq(registry.shortlistedCount(), 0);
+    }
+
+    function test_RejectsEtherTransfers() public {
+        vm.deal(stranger, 1 ether);
+        vm.prank(stranger);
+        (bool ok,) = address(registry).call{value: 1 ether}("");
+        assertFalse(ok, "registry must not accept ether");
+        assertEq(address(registry).balance, 0);
+    }
+
+    function test_RejectsUnknownSelectors() public {
+        (bool ok,) = address(registry).call(abi.encodeWithSignature("upgradeTo(address)", alice));
+        assertFalse(ok, "registry must not expose an upgrade entry point");
+    }
+
+    // ---------------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------------
 
