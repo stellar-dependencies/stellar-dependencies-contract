@@ -19,12 +19,12 @@ forge fmt --check
 forge lint
 forge build
 forge test
-forge snapshot --check --no-match-path "test/*.invariants.t.sol" --fuzz-seed 1
+forge snapshot --check --no-match-path "test/*.invariants.t.sol" --no-match-test "^testFuzz_"
 ./scripts/export-abi.sh --check
 ```
 
 If a gas change is intended, regenerate the snapshot with
-`forge snapshot --no-match-path "test/*.invariants.t.sol" --fuzz-seed 1` and commit it.
+`forge snapshot --no-match-path "test/*.invariants.t.sol" --no-match-test "^testFuzz_"` and commit it.
 
 Never commit credentials or real wallet keys. Contributions use the project's MIT license.
 

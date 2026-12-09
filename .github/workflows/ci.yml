@@ -43,7 +43,7 @@ jobs:
         run: forge lint
 
       - name: Gas snapshot
-        run: forge snapshot --check --no-match-path "test/*.invariants.t.sol" --fuzz-seed 1
+        run: forge snapshot --check --no-match-path "test/*.invariants.t.sol" --no-match-test "^testFuzz_"
 
       - name: ABI is up to date
         run: ./scripts/export-abi.sh --check

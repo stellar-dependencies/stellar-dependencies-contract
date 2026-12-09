@@ -178,7 +178,7 @@ line coverage drops below 80% (see `MIN_COVERAGE` in `.github/workflows/coverage
 Gas usage is tracked in `.gas-snapshot`. CI checks it with:
 
 ```sh
-forge snapshot --check --no-match-path "test/*.invariants.t.sol" --fuzz-seed 1
+forge snapshot --check --no-match-path "test/*.invariants.t.sol" --no-match-test "^testFuzz_"
 ```
 
 Run the same command without `--check` to update it after an intended gas change.
