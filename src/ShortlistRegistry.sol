@@ -33,6 +33,10 @@ contract ShortlistRegistry {
     /// @param previousOwner The current owner.
     /// @param newOwner The nominated owner.
     event OwnershipTransferStarted(address indexed previousOwner, address indexed newOwner);
+    /// @notice Emitted when the owner withdraws a pending nomination.
+    /// @param owner The current owner.
+    /// @param cancelledOwner The nominee that was withdrawn (may be zero).
+    event OwnershipTransferCancelled(address indexed owner, address indexed cancelledOwner);
     /// @notice Emitted when ownership changes hands.
     /// @param previousOwner The former owner.
     /// @param newOwner The new owner.
@@ -90,6 +94,14 @@ contract ShortlistRegistry {
         if (newOwner == address(0)) revert ZeroAddress();
         pendingOwner = newOwner;
         emit OwnershipTransferStarted(owner, newOwner);
+    }
+
+    /// @notice Cancel a pending ownership transfer.
+    /// @dev No-op apart from the event if nothing is pending.
+    function cancelOwnershipTransfer() external onlyOwner {
+        address nominee = pendingOwner;
+        delete pendingOwner;
+        emit OwnershipTransferCancelled(owner, nominee);
     }
 
     /// @notice Accept a pending ownership transfer.
