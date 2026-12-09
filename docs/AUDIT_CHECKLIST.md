@@ -43,11 +43,22 @@ This checklist defines when the contract is ready for an external security audit
 - [ ] Limitations that affect users are reflected in the README.
 - [ ] No unresolved critical or high-severity findings remain from static analysis or internal review.
 
+### Current evidence
+
+- Unit, fuzz and invariant tests: `forge test` (`test/ShortlistRegistry.t.sol`, `test/ShortlistRegistry.invariants.t.sol`, `test/Deploy.t.sol`).
+- Coverage of `src/ShortlistRegistry.sol`: 100% lines, statements, branches and functions (`forge coverage --no-match-coverage "^(test|script)/"`).
+- `forge lint`: no findings (one rule excluded with rationale in `foundry.toml`).
+- Compiler and optimizer settings pinned in `foundry.toml`.
+
 ### Known Limitations Log
 
 | ID | Description | Severity | Decision | Owner |
 |----|-------------|----------|----------|-------|
-|    |             |          |          |       |
+| L-1 | A single owner key controls all writes. Compromise allows rewriting the shortlist. | Medium | Mitigate: deploy with a multisig owner; two-step transfer (ADR 0002). | Maintainers |
+| L-2 | Shortlist order changes on removal (swap-and-pop). Consumers must not rely on index order. | Low | Accept: documented in NatSpec and DESIGN.md. | Maintainers |
+| L-3 | `getShortlisted()` returns the whole list; at the 10,000-entry cap this is a large return value for RPC nodes. | Low | Mitigate: `getShortlistedPage` for large lists. | Maintainers |
+| L-4 | The contract is immutable; a bug requires redeployment and migration. | Low | Accept: ADR 0001. | Maintainers |
+| L-5 | No renounce function; ownership can only move to another live address. | Informational | Accept: ADR 0002. | Maintainers |
 
 ## Sign-Off
 
