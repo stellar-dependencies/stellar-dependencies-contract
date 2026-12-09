@@ -11,3 +11,11 @@ evm_version = "paris"
 optimizer = true
 optimizer_runs = 200
 via_ir = false
+
+[fuzz]
+runs = 256
+
+[invariant]
+runs = 128
+depth = 256
+fail_on_revert = true
