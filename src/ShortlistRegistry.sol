@@ -10,6 +10,10 @@ contract ShortlistRegistry {
     /// @notice Maximum number of addresses accepted by a single batch call.
     uint256 public constant MAX_BATCH_SIZE = 100;
 
+    /// @notice Maximum number of addresses the shortlist may hold at once.
+    /// @dev Keeps getShortlisted() and off-chain enumeration bounded.
+    uint256 public constant MAX_SHORTLIST_SIZE = 10_000;
+
     /// @notice Tracks whether an address is shortlisted.
     mapping(address => bool) public isShortlisted;
 
@@ -43,6 +47,8 @@ contract ShortlistRegistry {
     /// @param index The requested index.
     /// @param length The current shortlist length.
     error IndexOutOfBounds(uint256 index, uint256 length);
+    /// @notice The shortlist already holds MAX_SHORTLIST_SIZE addresses.
+    error ShortlistFull();
     /// @notice A batch call was given no addresses.
     error EmptyBatch();
     /// @notice A batch call exceeded MAX_BATCH_SIZE.
@@ -151,6 +157,7 @@ contract ShortlistRegistry {
     function _add(address account) private {
         if (account == address(0)) revert ZeroAddress();
         if (isShortlisted[account]) revert AlreadyShortlisted();
+        if (_shortlisted.length >= MAX_SHORTLIST_SIZE) revert ShortlistFull();
         isShortlisted[account] = true;
         _shortlisted.push(account);
         _positionOf[account] = _shortlisted.length;
