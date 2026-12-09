@@ -20,16 +20,20 @@ import {ShortlistRegistry} from "../src/ShortlistRegistry.sol";
 ///  I3. Owner integrity: the registry owner is never the zero address and never
 ///      changes without an explicit ownership transfer call.
 ///
-///  I4. Removal is idempotent: once an address is removed it is no longer
-///      shortlisted, and removing an already-removed address does not revert or
-///      re-add it.
+///  I4. Removal is final: once an address is removed it is no longer
+///      shortlisted until it is explicitly added again. Removing a non-member
+///      reverts with NotShortlisted and leaves state unchanged.
 ///
-///  I5. Add is idempotent: adding an already-shortlisted address does not create
-///      duplicates and leaves the membership set unchanged.
+///  I5. No duplicate adds: adding an already-shortlisted address reverts with
+///      AlreadyShortlisted, so the membership set never contains duplicates.
 ///
 ///  I6. Bounded growth: the shortlisted set only grows via successful `add`
 ///      calls and only shrinks via successful `remove` calls, so its size is
-///      always <= the total number of successful add calls.
+///      always <= the total number of successful add calls and never exceeds
+///      MAX_SHORTLIST_SIZE.
+///
+///  I7. Index consistency: every position in the enumerable list holds an
+///      address for which isShortlisted() is true.
 ///
 /// These invariants are exercised by a handler contract that performs bounded
 /// random calls against the registry. The handler tracks the set of addresses it
@@ -218,10 +222,20 @@ contract ShortlistRegistryInvariantTest is Test {
 
     /// @notice I6: shortlisted set size is bounded by successful add calls.
     function invariant_BoundedGrowth() public view {
-        assertLe(
+        assertLe(registry.shortlistedCount(), handler.addCalls(), "I6: shortlisted count exceeds total add calls");
+        assertLe(registry.shortlistedCount(), registry.MAX_SHORTLIST_SIZE(), "I6: shortlist exceeds cap");
+        assertEq(
             registry.shortlistedCount(),
-            handler.addCalls(),
-            "I6: shortlisted count exceeds total add calls"
+            handler.addCalls() - handler.removeCalls(),
+            "I6: count != successful adds - successful removes"
         );
+    }
+
+    /// @notice I7: every enumerated entry is a live member.
+    function invariant_IndexConsistency() public view {
+        uint256 count = registry.shortlistedCount();
+        for (uint256 i = 0; i < count; i++) {
+            assertTrue(registry.isShortlisted(registry.shortlistedAt(i)), "I7: enumerated entry not shortlisted");
+        }
     }
 }
