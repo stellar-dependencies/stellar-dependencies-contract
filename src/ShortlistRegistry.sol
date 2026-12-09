@@ -116,8 +116,10 @@ contract ShortlistRegistry {
     function getShortlistedPage(uint256 offset, uint256 limit) external view returns (address[] memory page) {
         uint256 length = _shortlisted.length;
         if (offset >= length || limit == 0) return new address[](0);
-        uint256 end = offset + limit;
-        if (end > length || end < offset) end = length;
+        // Compare against the remaining length rather than computing
+        // offset + limit, which would overflow (and revert) for huge limits.
+        uint256 remaining = length - offset;
+        uint256 end = limit < remaining ? offset + limit : length;
         page = new address[](end - offset);
         for (uint256 i = offset; i < end; ++i) {
             page[i - offset] = _shortlisted[i];
