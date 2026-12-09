@@ -51,6 +51,54 @@ contract ShortlistRegistryTest is Test {
     }
 
     // ---------------------------------------------------------------------
+    // Access control
+    // ---------------------------------------------------------------------
+
+    function test_Add_RevertsForNonOwner() public {
+        vm.prank(stranger);
+        vm.expectRevert(ShortlistRegistry.NotOwner.selector);
+        registry.add(alice);
+    }
+
+    function test_Remove_RevertsForNonOwner() public {
+        _addAs(alice);
+        vm.prank(stranger);
+        vm.expectRevert(ShortlistRegistry.NotOwner.selector);
+        registry.remove(alice);
+    }
+
+    function test_AddMany_RevertsForNonOwner() public {
+        vm.prank(stranger);
+        vm.expectRevert(ShortlistRegistry.NotOwner.selector);
+        registry.addMany(_accounts(2, 1));
+    }
+
+    function test_RemoveMany_RevertsForNonOwner() public {
+        vm.prank(stranger);
+        vm.expectRevert(ShortlistRegistry.NotOwner.selector);
+        registry.removeMany(_accounts(2, 1));
+    }
+
+    function test_TransferOwnership_RevertsForNonOwner() public {
+        vm.prank(stranger);
+        vm.expectRevert(ShortlistRegistry.NotOwner.selector);
+        registry.transferOwnership(stranger);
+    }
+
+    function test_CancelOwnershipTransfer_RevertsForNonOwner() public {
+        vm.prank(stranger);
+        vm.expectRevert(ShortlistRegistry.NotOwner.selector);
+        registry.cancelOwnershipTransfer();
+    }
+
+    function testFuzz_Add_RevertsForAnyNonOwner(address caller) public {
+        vm.assume(caller != owner);
+        vm.prank(caller);
+        vm.expectRevert(ShortlistRegistry.NotOwner.selector);
+        registry.add(alice);
+    }
+
+    // ---------------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------------
 
