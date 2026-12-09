@@ -185,11 +185,7 @@ contract ShortlistRegistryInvariantTest is Test {
                     break;
                 }
             }
-            assertEq(
-                registry.isShortlisted(who),
-                expected,
-                "I1: registry membership disagrees with expected model"
-            );
+            assertEq(registry.isShortlisted(who), expected, "I1: registry membership disagrees with expected model");
         }
     }
 
