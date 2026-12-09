@@ -2,7 +2,11 @@
 pragma solidity 0.8.24;
 
 /// @title ShortlistRegistry
+/// @author DependencyLens contributors
 /// @notice On-chain registry of shortlisted addresses with owner-gated writes.
+/// @dev Immutable by design (see docs/adr/0001-immutable-vs-upgradeable.md):
+///      no proxy, no upgrade path, no payable functions and no external calls.
+///      The registry never holds or moves funds. All state is public.
 contract ShortlistRegistry {
     /// @notice Semantic version of this contract's interface and behavior.
     string public constant VERSION = "0.3.0";
@@ -76,6 +80,7 @@ contract ShortlistRegistry {
     /// @param max The maximum allowed.
     error BatchTooLarge(uint256 size, uint256 max);
 
+    /// @dev Restrict a function to the current owner.
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
         _;
