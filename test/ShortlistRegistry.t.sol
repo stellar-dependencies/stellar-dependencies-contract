@@ -99,6 +99,50 @@ contract ShortlistRegistryTest is Test {
     }
 
     // ---------------------------------------------------------------------
+    // add
+    // ---------------------------------------------------------------------
+
+    function test_Add_ShortlistsAccount() public {
+        _addAs(alice);
+        assertTrue(registry.isShortlisted(alice));
+        assertEq(registry.shortlistedCount(), 1);
+        assertEq(registry.shortlistedAt(0), alice);
+    }
+
+    function test_Add_EmitsShortlisted() public {
+        vm.expectEmit(true, true, false, false);
+        emit Shortlisted(alice, owner);
+        _addAs(alice);
+    }
+
+    function test_Add_RevertsOnZeroAddress() public {
+        vm.prank(owner);
+        vm.expectRevert(ShortlistRegistry.ZeroAddress.selector);
+        registry.add(address(0));
+    }
+
+    function test_Add_RevertsOnDuplicate() public {
+        _addAs(alice);
+        vm.prank(owner);
+        vm.expectRevert(ShortlistRegistry.AlreadyShortlisted.selector);
+        registry.add(alice);
+    }
+
+    function test_Add_RevertsWhenFull() public {
+        uint256 max = registry.MAX_SHORTLIST_SIZE();
+        uint256 batch = registry.MAX_BATCH_SIZE();
+        for (uint256 i = 0; i < max / batch; ++i) {
+            vm.prank(owner);
+            registry.addMany(_accounts(batch, i));
+        }
+        assertEq(registry.shortlistedCount(), max);
+
+        vm.prank(owner);
+        vm.expectRevert(ShortlistRegistry.ShortlistFull.selector);
+        registry.add(alice);
+    }
+
+    // ---------------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------------
 
