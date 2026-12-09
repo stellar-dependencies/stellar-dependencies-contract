@@ -7,6 +7,9 @@ contract ShortlistRegistry {
     /// @notice Owner allowed to mutate the registry.
     address public owner;
 
+    /// @notice Address nominated to become owner; zero when no transfer is pending.
+    address public pendingOwner;
+
     /// @notice Maximum number of addresses accepted by a single batch call.
     uint256 public constant MAX_BATCH_SIZE = 100;
 
@@ -26,6 +29,14 @@ contract ShortlistRegistry {
     /// @notice Emitted when the owner is set at deployment.
     /// @param owner The initial owner.
     event Initialized(address indexed owner);
+    /// @notice Emitted when the owner nominates a new owner.
+    /// @param previousOwner The current owner.
+    /// @param newOwner The nominated owner.
+    event OwnershipTransferStarted(address indexed previousOwner, address indexed newOwner);
+    /// @notice Emitted when ownership changes hands.
+    /// @param previousOwner The former owner.
+    /// @param newOwner The new owner.
+    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
     /// @notice Emitted when an address is added to the shortlist.
     /// @param account The address that was shortlisted.
     /// @param caller The owner that performed the change.
@@ -39,6 +50,8 @@ contract ShortlistRegistry {
     error ZeroAddress();
     /// @notice The caller is not the owner.
     error NotOwner();
+    /// @notice The caller is not the pending owner.
+    error NotPendingOwner();
     /// @notice The address is already shortlisted.
     error AlreadyShortlisted();
     /// @notice The address is not shortlisted.
@@ -67,6 +80,26 @@ contract ShortlistRegistry {
         if (owner_ == address(0)) revert ZeroAddress();
         owner = owner_;
         emit Initialized(owner_);
+    }
+
+    /// @notice Start a two-step ownership transfer to `newOwner`.
+    /// @dev Ownership only moves once `newOwner` calls acceptOwnership(), so a
+    ///      typo cannot lock the registry. Calling again replaces the nominee.
+    /// @param newOwner The address to nominate. Must be non-zero.
+    function transferOwnership(address newOwner) external onlyOwner {
+        if (newOwner == address(0)) revert ZeroAddress();
+        pendingOwner = newOwner;
+        emit OwnershipTransferStarted(owner, newOwner);
+    }
+
+    /// @notice Accept a pending ownership transfer.
+    /// @dev Only callable by pendingOwner.
+    function acceptOwnership() external {
+        if (msg.sender != pendingOwner) revert NotPendingOwner();
+        address previousOwner = owner;
+        owner = msg.sender;
+        delete pendingOwner;
+        emit OwnershipTransferred(previousOwner, msg.sender);
     }
 
     /// @notice Add an address to the shortlist.
