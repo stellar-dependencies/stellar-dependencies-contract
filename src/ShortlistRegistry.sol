@@ -45,8 +45,10 @@ contract ShortlistRegistry {
     }
 
     /// @notice Add an address to the shortlist.
+    /// @dev Reverts with ZeroAddress for address(0) and AlreadyShortlisted for duplicates.
     /// @param account The address to shortlist.
     function add(address account) external onlyOwner {
+        if (account == address(0)) revert ZeroAddress();
         if (isShortlisted[account]) revert AlreadyShortlisted();
         isShortlisted[account] = true;
         emit Shortlisted(account, msg.sender);
