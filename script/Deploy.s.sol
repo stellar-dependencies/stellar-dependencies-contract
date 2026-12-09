@@ -23,15 +23,17 @@ contract Deploy is Script {
     function run() external returns (ShortlistRegistry registry) {
         uint256 deployerPrivateKey = vm.envOr("PRIVATE_KEY", uint256(0));
 
+        address deployer;
         if (deployerPrivateKey != 0) {
+            deployer = vm.addr(deployerPrivateKey);
             vm.startBroadcast(deployerPrivateKey);
         } else {
             // --account / --sender / --ledger: Foundry supplies the signer.
             vm.startBroadcast();
+            (, deployer,) = vm.readCallers();
         }
 
-        (, address sender,) = vm.readCallers();
-        address owner = vm.envOr("REGISTRY_OWNER", sender);
+        address owner = vm.envOr("REGISTRY_OWNER", deployer);
 
         registry = new ShortlistRegistry(owner);
 
