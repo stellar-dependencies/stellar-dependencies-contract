@@ -1,8 +1,18 @@
 # DependencyLens Contract
 
-Optional Solidity `ShortlistRegistry` for DependencyLens. Standalone and not yet wired to the app.
+[![CI](https://github.com/stellar-dependencies/stellar-dependencies-contract/actions/workflows/ci.yml/badge.svg)](https://github.com/stellar-dependencies/stellar-dependencies-contract/actions/workflows/ci.yml)
+[![Coverage](https://github.com/stellar-dependencies/stellar-dependencies-contract/actions/workflows/coverage.yml/badge.svg)](https://github.com/stellar-dependencies/stellar-dependencies-contract/actions/workflows/coverage.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Version 0.2.0. Independent of Drips; no affiliation or funding guarantee.
+`ShortlistRegistry` is an optional Solidity contract for DependencyLens. It stores a
+public, owner-curated shortlist of addresses on-chain and emits an event for every
+change, so the backend and frontend can read or index it.
+
+- **Version:** 0.3.0 (also exposed on-chain as `VERSION`). See [`CHANGELOG.md`](CHANGELOG.md).
+- **Status:** standalone, not yet wired into the app, **not audited**.
+- **Funds:** none. The contract has no payable functions, makes no external calls and
+  rejects ether.
+- Independent of Drips; no affiliation or funding guarantee.
 
 This repository is one of three:
 
@@ -10,18 +20,168 @@ This repository is one of three:
 - **stellar-dependencies-backend**: API and GitHub/npm scanner
 - **stellar-dependencies-frontend**: web UI
 
-## Design and threat model
+## Contents
 
-See [`docs/DESIGN.md`](docs/DESIGN.md) for the contract's purpose, storage layout, trust assumptions, what it explicitly does not do (it does not manage or send funds), and known risks with mitigations.
+- [Quick start](#quick-start)
+- [Contract interface](#contract-interface)
+- [Access control model](#access-control-model)
+- [Errors](#errors)
+- [Limits](#limits)
+- [Registry invariants](#registry-invariants)
+- [Testing](#testing)
+- [Compiler and EVM version pinning](#compiler-and-evm-version-pinning)
+- [Formatting, linting and docs](#formatting-linting-and-docs)
+- [ABI export](#abi-export)
+- [Deploy to a testnet](#deploy-to-a-testnet)
+- [Project structure](#project-structure)
+- [Documentation](#documentation)
 
-## Build and test
+## Quick start
 
-Requires [Foundry](https://book.getfoundry.sh/). Compiler and build settings are pinned in `foundry.toml`.
+Requires [Foundry](https://book.getfoundry.sh/) and `jq` (for ABI export).
 
 ```sh
+git clone --recurse-submodules https://github.com/stellar-dependencies/stellar-dependencies-contract
+cd stellar-dependencies-contract
 forge build
 forge test
 ```
+
+Already cloned without submodules? Run `git submodule update --init --recursive` to fetch
+`lib/forge-std`.
+
+## Contract interface
+
+Source: [`src/ShortlistRegistry.sol`](src/ShortlistRegistry.sol). Every external function,
+event and error has NatSpec.
+
+### Writes (owner only)
+
+| Function | Description | Emits |
+| --- | --- | --- |
+| `add(address account)` | Add one address. | `Shortlisted(account, caller)` |
+| `remove(address account)` | Remove one address. | `Unshortlisted(account, caller)` |
+| `addMany(address[] accounts)` | Add 1 to 100 addresses. All-or-nothing. | `Shortlisted` per address |
+| `removeMany(address[] accounts)` | Remove 1 to 100 addresses. All-or-nothing. | `Unshortlisted` per address |
+| `transferOwnership(address newOwner)` | Nominate a new owner. | `OwnershipTransferStarted` |
+| `cancelOwnershipTransfer()` | Withdraw the nomination. | `OwnershipTransferCancelled` |
+
+### Ownership handover (pending owner only)
+
+| Function | Description | Emits |
+| --- | --- | --- |
+| `acceptOwnership()` | Complete a transfer started by the owner. | `OwnershipTransferred` |
+
+### Reads (anyone)
+
+| Function | Returns |
+| --- | --- |
+| `owner()` / `pendingOwner()` | Current owner / nominated owner (zero if none). |
+| `isShortlisted(address)` | Whether the address is on the shortlist. |
+| `shortlistedCount()` | Number of shortlisted addresses. |
+| `shortlistedAt(uint256 index)` | Address at `index`. Reverts if out of range. |
+| `getShortlisted()` | The whole list. Use pagination for large lists. |
+| `getShortlistedPage(uint256 offset, uint256 limit)` | Up to `limit` addresses starting at `offset`; empty past the end. |
+| `VERSION`, `MAX_BATCH_SIZE`, `MAX_SHORTLIST_SIZE` | Constants. |
+
+> **Ordering:** removal uses swap-and-pop, so the last entry moves into the removed slot.
+> Do not rely on list order; key off-chain state by address.
+
+### Example (cast)
+
+```sh
+# Read
+cast call $REGISTRY "isShortlisted(address)(bool)" 0xAbc... --rpc-url $RPC_URL
+cast call $REGISTRY "getShortlistedPage(uint256,uint256)(address[])" 0 50 --rpc-url $RPC_URL
+
+# Write (owner)
+cast send $REGISTRY "addMany(address[])" "[0xAbc...,0xDef...]" --account deployer --rpc-url $RPC_URL
+```
+
+## Access control model
+
+A single owner, set in the constructor, with a two-step transfer. The rationale is in
+[`docs/adr/0002-access-control.md`](docs/adr/0002-access-control.md).
+
+| Role | How assigned | Permissions |
+| --- | --- | --- |
+| **Owner** | Constructor argument; later via `acceptOwnership` | All writes, start or cancel an ownership transfer |
+| **Pending owner** | Nominated by `transferOwnership` | `acceptOwnership` only |
+| **Anyone** | N/A | Read-only |
+
+- There is no `initialize` function, so deployment cannot be front-run.
+- The owner can never be the zero address, and there is no renounce function.
+- Unauthorized callers are rejected with `NotOwner()` or `NotPendingOwner()` before any state
+  changes. Tests cover every privileged function.
+
+## Errors
+
+The contract uses custom errors only:
+
+| Error | When |
+| --- | --- |
+| `NotOwner()` | Caller is not the owner. |
+| `NotPendingOwner()` | Caller of `acceptOwnership` is not the nominee. |
+| `ZeroAddress()` | Zero address passed as owner, nominee or shortlist entry. |
+| `AlreadyShortlisted()` | Adding an address that is already listed (also a repeat within a batch). |
+| `NotShortlisted()` | Removing an address that is not listed. |
+| `ShortlistFull()` | The add would exceed `MAX_SHORTLIST_SIZE`. |
+| `EmptyBatch()` | `addMany`/`removeMany` called with an empty array. |
+| `BatchTooLarge(size, max)` | Batch longer than `MAX_BATCH_SIZE`. |
+| `IndexOutOfBounds(index, length)` | `shortlistedAt` index past the end. |
+
+## Limits
+
+| Constant | Value | Why |
+| --- | --- | --- |
+| `MAX_BATCH_SIZE` | 100 | Keeps a batch well inside block gas limits. |
+| `MAX_SHORTLIST_SIZE` | 10,000 | Keeps enumeration and full-list reads bounded (see `docs/DESIGN.md`). |
+
+## Registry invariants
+
+`test/ShortlistRegistry.invariants.t.sol` drives the registry through random sequences of
+adds, removes and ownership transfers and checks after every call that:
+
+1. **Membership is consistent:** `isShortlisted` matches the handler's model for every actor.
+2. **No duplicates:** the enumerable list has no repeats and its length equals `shortlistedCount()`.
+3. **Owner integrity:** the owner is never zero, only changes through `transferOwnership` +
+   `acceptOwnership`, and no stale `pendingOwner` is left behind.
+4. **Removal is final:** a removed address stays off the list until it is added again.
+5. **No duplicate adds:** adding a listed address reverts instead of creating a second entry.
+6. **Bounded growth:** `count == successful adds - successful removes` and never exceeds the cap.
+7. **Index consistency:** every enumerated slot holds a live member.
+
+Invariant runs use `fail_on_revert = true`, so a handler that stops making progress fails
+the suite.
+
+```sh
+forge test --match-path test/ShortlistRegistry.invariants.t.sol
+```
+
+## Testing
+
+| Suite | What it covers |
+| --- | --- |
+| `test/ShortlistRegistry.t.sol` | Unit and fuzz tests: every function, event, revert path and limit. |
+| `test/ShortlistRegistry.invariants.t.sol` | Stateful invariant tests (above). |
+| `test/Deploy.t.sol` | The deploy script, including the `REGISTRY_OWNER` override. |
+
+```sh
+forge test                       # everything
+forge test --match-test Ownership -vvv
+forge coverage --no-match-coverage "^(test|script)/"
+```
+
+`src/ShortlistRegistry.sol` has 100% line, statement, branch and function coverage. CI fails if
+line coverage drops below 80% (see `MIN_COVERAGE` in `.github/workflows/coverage.yml`).
+
+Gas usage is tracked in `.gas-snapshot`. CI checks it with:
+
+```sh
+forge snapshot --check --no-match-path "test/*.invariants.t.sol" --fuzz-seed 1
+```
+
+Run the same command without `--check` to update it after an intended gas change.
 
 ## Compiler and EVM version pinning
 
@@ -93,141 +253,43 @@ confirmed against every target chain's supported opcode set.
    `foundry.toml`, same sources, same Foundry/solc versions) must yield identical
    bytecode.
 
-If `foundry.toml` is not present in a checkout, it must be restored before building; the
-pinned values above are the ones it is expected to contain.
+`forge build` uses the pinned compiler automatically; Foundry downloads solc 0.8.24 on first
+use.
 
-## Formatting
+## Formatting, linting and docs
 
-Code must be formatted with `forge fmt`. CI runs `forge fmt --check` and fails on any unformatted Solidity.
-
-```sh
-forge fmt
-forge fmt --check
-```
-
-## Documentation
-
-All external and public functions, events and errors must have NatSpec (`@notice`, `@param`, `@return`). CI verifies that `forge doc` builds.
+CI runs each of these and fails on any finding:
 
 ```sh
-forge doc
+forge fmt --check   # formatting (config in foundry.toml [fmt])
+forge lint          # static lints (config in foundry.toml [lint])
+forge doc           # NatSpec docs build
 ```
+
+[Slither](https://github.com/crytic/slither) can be run locally with the committed config:
+
+```sh
+slither . --config-file slither.config.json
+```
+
+Accepted findings are listed in [`SECURITY.md`](SECURITY.md).
 
 ## ABI export
 
-After `forge build`, run the export script to produce the contract ABI as JSON:
+`abi/ShortlistRegistry.json` is the stable, versioned interface used by the backend and
+frontend. Use it instead of reading `out/` artifacts.
 
 ```sh
-forge build
-./scripts/export-abi.sh
+./scripts/export-abi.sh          # rebuild and write abi/ShortlistRegistry.json
+./scripts/export-abi.sh --check  # fail if the committed ABI is stale (CI runs this)
 ```
 
-This writes `abi/ShortlistRegistry.json`. That file is the stable, versioned interface consumed by the backend and frontend repositories, so treat it as the canonical contract interface rather than reading artifacts directly.
-
-Each release attaches the ABI JSON as a release asset, so downstream consumers can pin to a specific released ABI.
-
-## Documentation
-
-- [Integration design](docs/INTEGRATION_DESIGN.md): how a shortlist could flow from the
-  frontend to the registry, trust boundaries, who pays gas, and the options considered.
-- [Audit checklist](docs/AUDIT_CHECKLIST.md): the pre-audit checklist that defines when
-  the contract is ready for review.
-
-## Project structure
-
-- `src/`: contract source.
-- `test/`: self-contained Solidity tests.
-- `test/ShortlistRegistry.invariants.t.sol`: Foundry invariant tests for the registry-wide properties documented below.
-- `docs/`: design document and threat model.
-- `docs/adr/`: Architecture Decision Records.
-- `script/`: Foundry deployment scripts.
-- `scripts/`: tooling, including `export-abi.sh` for ABI export.
-- `abi/`: generated ABI artifacts (e.g. `ShortlistRegistry.json`).
-- `foundry.toml`: pinned compiler/build settings.
-- `docs/`: design and process documentation.
-
-## Registry invariants
-
-The `ShortlistRegistry` maintains a set of registry-wide properties that must
-hold after any arbitrary sequence of calls (register, unregister, transfer,
-etc.). These are checked with Foundry invariant tests in
-`test/ShortlistRegistry.invariants.t.sol`, which drive the contract through
-randomized handler calls and assert the properties below after every run.
-
-- **Unique registrations**: each dependency identifier is registered at most
-  once. A successful registration never creates a duplicate entry, and the
-  registry never reports two distinct entries for the same identifier.
-- **Consistent ownership**: every registered entry has exactly one owner, and
-  that owner is the address recorded for the entry. Ownership is never left
-  unset for a live entry, and only the current owner can mutate or transfer an
-  entry.
-- **Monotonic counters**: any registry counter (e.g. total registrations or
-  entry ids) never decreases across calls. Counters only advance, so ids are
-  never reused and historical counts remain stable.
-- **No orphaned entries**: every entry reachable through the registry's
-  bookkeeping (owner index, id index, or enumeration) corresponds to a live
-  registration, and every live registration is reachable through that
-  bookkeeping. Removing an entry cleans up all associated indexes so no stale
-  or dangling references remain.
-
-Run the invariant suite with:
-
-```sh
-forge test --match-path test/ShortlistRegistry.invariants.t.sol
-```
-
-## Access control model
-
-The `ShortlistRegistry` uses a single-owner model. The owner is set at
-deployment time (the deployer) and can be transferred by the current owner.
-
-### Roles
-
-| Role | How assigned | Permissions |
-| --- | --- | --- |
-| **Owner** | Set to `msg.sender` at deployment; changed via `transferOwnership` | Create, update, and remove entries; transfer ownership |
-| **Anyone (unauthenticated)** | N/A | Read-only: query entries and the owner |
-
-### Permissions by operation
-
-| Operation | Who may call | Notes |
-| --- | --- | --- |
-| `addEntry(...)` | Owner only | Reverts for any other caller |
-| `updateEntry(...)` | Owner only | Reverts for any other caller |
-| `removeEntry(...)` | Owner only | Reverts for any other caller |
-| `transferOwnership(...)` | Owner only | Reverts for any other caller; zero address rejected |
-| `getEntry(...)` / `owner()` | Anyone | View functions, no state change |
-
-All state-changing functions are guarded by an `onlyOwner` check. Unauthorized
-callers are rejected with the custom error `NotOwner()`. The test suite
-(`test/`) includes cases proving that non-owner callers are rejected for every
-state-changing operation.
-
-## Input validation and custom errors
-
-The contract validates inputs and reverts with descriptive custom errors
-rather than generic require strings:
-
-- `NotOwner()` — caller is not the owner.
-- `ZeroAddress()` — an address argument (e.g. new owner) is the zero address.
-- `EmptyName()` — an entry name is empty.
-- `EntryExists()` — attempting to add an entry that already exists.
-- `EntryNotFound()` — attempting to update or remove a missing entry.
-- `NameTooLong()` — an entry name exceeds the maximum allowed length.
-
-These limits and errors are enforced in code and covered by tests.
-
-## Architecture decisions
-
-Design decisions are recorded as ADRs under `docs/adr/`. In particular, the
-immutable-versus-upgradeable strategy is documented in
-[`docs/adr/0001-immutable-vs-upgradeable.md`](docs/adr/0001-immutable-vs-upgradeable.md).
-The contract is deployed as an immutable (non-upgradeable) contract, matching
-that decision.
+Commit the regenerated ABI with any interface change. Each GitHub release attaches it as a
+release asset after re-running the tests.
 
 ## Deploy to a testnet
 
-The deployment script lives at `script/Deploy.s.sol`. It reads the deployer credentials from your environment or a Foundry keystore account — never from a committed file.
+The deployment script lives at `script/Deploy.s.sol`. It reads the deployer credentials from your environment or a Foundry keystore account, never from a committed file. See [`.env.example`](.env.example) for the variables it understands.
 
 > **Never commit private keys.** `.gitignore` already excludes `.env` files, so keep any local secrets in `.env` (or your shell) and out of version control.
 
@@ -251,7 +313,15 @@ cast wallet import deployer --interactive
 
 This stores the key encrypted on disk; you will be prompted for the password when deploying.
 
-### 2. Run the deployment
+### 2. Choose the owner (optional)
+
+By default the deployer becomes the owner. To make a multisig the owner from the start:
+
+```sh
+export REGISTRY_OWNER=0x<multisig-address>
+```
+
+### 3. Run the deployment
 
 With the environment variable:
 
@@ -270,7 +340,7 @@ forge script script/Deploy.s.sol \
   --broadcast
 ```
 
-### 3. (Optional) Verify the contract
+### 4. (Optional) Verify the contract
 
 If the target network has a block explorer, add `--verify` and supply the explorer API key:
 
@@ -283,6 +353,49 @@ forge script script/Deploy.s.sol \
   --etherscan-api-key <EXPLORER_API_KEY>
 ```
 
-### 4. Confirm the deployment
+### 5. Confirm the deployment
 
-The script prints the deployed `ShortlistRegistry` address. Note it down and confirm the contract on the testnet explorer before wiring it into the backend or frontend.
+The script prints the deployed `ShortlistRegistry` address, its owner and `VERSION`. Confirm them on the testnet explorer before wiring the address into the backend or frontend:
+
+```sh
+cast call $REGISTRY "owner()(address)" --rpc-url $RPC_URL
+cast call $REGISTRY "VERSION()(string)" --rpc-url $RPC_URL
+```
+
+The contract is immutable ([ADR 0001](docs/adr/0001-immutable-vs-upgradeable.md)). A new
+version means a new deployment and an explicit migration of the shortlist (for example, read
+it with `getShortlistedPage` and replay it with `addMany`).
+
+## Project structure
+
+```
+src/ShortlistRegistry.sol                  contract
+test/ShortlistRegistry.t.sol               unit and fuzz tests
+test/ShortlistRegistry.invariants.t.sol    invariant tests
+test/Deploy.t.sol                          deploy script tests
+script/Deploy.s.sol                        deployment script
+scripts/export-abi.sh                      ABI export / check
+abi/ShortlistRegistry.json                 committed ABI
+lib/forge-std                              forge-std (git submodule)
+docs/                                      design, integration, audit checklist
+docs/adr/                                  architecture decision records
+foundry.toml                               pinned compiler, fuzz, fmt and lint settings
+slither.config.json                        Slither configuration
+.gas-snapshot                              gas baseline checked in CI
+```
+
+## Documentation
+
+- [Design and threat model](docs/DESIGN.md): purpose, storage layout, trust assumptions,
+  non-goals (it does not manage or send funds) and known risks.
+- [Integration design](docs/INTEGRATION_DESIGN.md): how a shortlist could flow from the
+  frontend to the registry, trust boundaries, who pays gas, and the options considered.
+- [Audit checklist](docs/AUDIT_CHECKLIST.md): what must be true before an audit, plus the
+  known limitations log.
+- [ADR 0001](docs/adr/0001-immutable-vs-upgradeable.md): immutable rather than upgradeable.
+- [ADR 0002](docs/adr/0002-access-control.md): single owner with two-step transfer.
+- [Security policy](SECURITY.md) and [contributing guide](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE)
