@@ -22,28 +22,34 @@ These are explicit, load-bearing exclusions. If a future change appears to viola
 
 ## 3. Storage Layout
 
-The contract keeps a small, flat set of storage entries. The table below describes the logical layout; exact key encodings are defined in the contract source and are considered an implementation detail, but the *shape* below is stable and intentional.
+The contract keeps a small, flat set of storage entries:
 
 | Entry | Type | Written by | Read by | Notes |
 |-------|------|-----------|---------|-------|
-| Owner / admin | address | deployer (init) | contract | Set once at initialization; see Section 4. |
-| Configuration | small struct of scalars | admin | anyone | Bounded, fixed-size; no unbounded growth. |
-| Records | keyed map: key → record | authorized writers | anyone | One record per key; overwrite semantics. |
-| Record count | integer | contract | anyone | Derived bookkeeping for observability. |
+| `owner` | `address` | constructor, `acceptOwnership` | anyone | Never zero. See ADR 0002. |
+| `pendingOwner` | `address` | `transferOwnership`, `cancelOwnershipTransfer`, `acceptOwnership` | anyone | Zero when no transfer is pending. |
+| `isShortlisted` | `mapping(address => bool)` | `add*` / `remove*` | anyone | Membership flag. |
+| `_shortlisted` | `address[]` | `add*` / `remove*` | `getShortlisted`, `getShortlistedPage`, `shortlistedAt` | Enumerable list; order is not stable across removals. |
+| `_positionOf` | `mapping(address => uint256)` | `add*` / `remove*` | contract | 1-based index into `_shortlisted`; 0 means absent. |
+
+Constants: `VERSION`, `MAX_BATCH_SIZE` (100), `MAX_SHORTLIST_SIZE` (10,000).
 
 Design constraints on storage:
 
-- **Bounded.** No unbounded arrays or iteration over user-controlled collections in state-changing paths. Any enumeration is done off-chain by reading events or by querying known keys.
-- **No value-bearing fields.** No field in storage represents a balance, claim, or redeemable amount.
-- **Idempotent writes.** Writing the same record twice yields the same state; there is no accumulation side effect.
-- **Explicit initialization.** Storage is initialized exactly once; re-initialization is rejected.
+- **Bounded.** The shortlist holds at most `MAX_SHORTLIST_SIZE` entries and batch
+  calls accept at most `MAX_BATCH_SIZE` addresses, so no state-changing call
+  iterates over an unbounded collection. Removal is O(1) (swap-and-pop).
+- **No value-bearing fields.** No field represents a balance, claim, or redeemable amount.
+- **Explicit errors instead of silent no-ops.** Adding an existing member reverts
+  with `AlreadyShortlisted`; removing a non-member reverts with `NotShortlisted`.
+- **Explicit initialization.** The owner is set exactly once, in the constructor.
 
 ## 4. Trust Assumptions
 
 The contract's security properties depend on the following assumptions. Reviewers should evaluate whether these hold for their intended deployment.
 
-1. **The admin key is trusted for configuration only.** The admin can change configuration values and authorize writers. The admin *cannot* move funds (there are none) and cannot alter historical records beyond the documented overwrite semantics.
-2. **Writers are trusted to submit truthful data.** The contract records what authorized writers submit. It does not validate the real-world truth of that data. Consumers must decide how much they trust each writer.
+1. **The owner key is trusted to curate the shortlist.** The owner can add and remove addresses and hand ownership to another address. The owner *cannot* move funds (there are none), and every change is visible through events.
+2. **The owner is trusted to submit truthful data.** The contract records what the owner submits. It does not validate the real-world truth of that data. Consumers must decide how much they trust each writer.
 3. **The underlying chain is live and censorship-resistant enough for the use case.** The contract inherits the liveness and finality assumptions of its host chain.
 4. **Callers verify what they read.** On-chain data is public and can be stale relative to off-chain reality. Consumers are responsible for checking freshness where it matters.
 5. **Deployment parameters are correct.** The deployer is trusted to initialize the contract with the intended admin and configuration. A misconfigured deployment is out of scope for the contract's own guarantees.
@@ -52,11 +58,11 @@ The contract's security properties depend on the following assumptions. Reviewer
 
 | Risk | Impact | Mitigation |
 |------|--------|------------|
-| Admin key compromise | Attacker can change configuration and authorize writers | Use a multisig or hardware-backed key for admin; keep admin powers minimal by design; monitor configuration-change events |
-| Malicious or erroneous writer | Incorrect records are published | Restrict writer set; emit events on every write for off-chain auditing; consumers cross-check critical data |
+| Owner key compromise | Attacker can rewrite the shortlist or take ownership | Deploy with a multisig owner (`REGISTRY_OWNER`); two-step transfer means a takeover needs the new key to accept; monitor `OwnershipTransfer*` events |
+| Malicious or erroneous owner action | Incorrect shortlist is published | `Shortlisted`/`Unshortlisted` events on every change for off-chain auditing; consumers cross-check critical data |
 | Stale data consumed as current | Downstream decisions based on outdated records | Document freshness expectations; include timestamps or versioning in records where needed; consumers validate recency |
 | Unbounded growth / gas griefing | Rising costs or DoS on writes | Bounded storage design; no unbounded iteration; per-key overwrite semantics |
-| Re-initialization or initialization race | Unexpected owner or config | One-time initialization guard; verify initialization in deployment checklist |
+| Initialization race | Unexpected owner | Owner is set in the constructor; there is no `initialize` function to front-run |
 | Public visibility of stored data | Unintended disclosure | Treat all stored data as public; never store secrets or personal data on-chain |
 | Contract left unwired / abandoned | Confusion about whether it is in use | This document and README state clearly that the contract is optional and not yet integrated |
 | Dependency or compiler bugs | Unexpected behavior | Pin compiler and dependency versions; run static analysis and tests in CI; keep the contract minimal to reduce attack surface |
@@ -70,6 +76,7 @@ The contract's security properties depend on the following assumptions. Reviewer
 
 - `README.md` — project overview and pointers to this document.
 - `SECURITY.md` — how to report vulnerabilities and the project's security policy.
+- `docs/adr/0002-access-control.md` — access control decision.
 
 ---
 
