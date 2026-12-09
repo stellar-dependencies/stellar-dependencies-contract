@@ -85,4 +85,12 @@ contract ShortlistRegistry {
     function shortlistedCount() external view returns (uint256) {
         return _shortlisted.length;
     }
+
+    /// @notice Return every shortlisted address.
+    /// @dev Intended for off-chain reads. Cost grows with the list; prefer
+    ///      getShortlistedPage for large registries.
+    /// @return A copy of the shortlist.
+    function getShortlisted() external view returns (address[] memory) {
+        return _shortlisted;
+    }
 }
