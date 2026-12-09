@@ -106,4 +106,21 @@ contract ShortlistRegistry {
         if (index >= length) revert IndexOutOfBounds(index, length);
         return _shortlisted[index];
     }
+
+    /// @notice Return a page of shortlisted addresses.
+    /// @dev Returns an empty array when `offset` is past the end. The page is
+    ///      truncated when fewer than `limit` entries remain.
+    /// @param offset Zero-based index of the first entry to return.
+    /// @param limit Maximum number of entries to return.
+    /// @return page The requested slice of the shortlist.
+    function getShortlistedPage(uint256 offset, uint256 limit) external view returns (address[] memory page) {
+        uint256 length = _shortlisted.length;
+        if (offset >= length || limit == 0) return new address[](0);
+        uint256 end = offset + limit;
+        if (end > length || end < offset) end = length;
+        page = new address[](end - offset);
+        for (uint256 i = offset; i < end; ++i) {
+            page[i - offset] = _shortlisted[i];
+        }
+    }
 }
