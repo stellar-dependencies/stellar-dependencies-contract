@@ -2,7 +2,7 @@ name: Coverage
 
 on:
   push:
-    branches: [main, master]
+    branches: [main]
   pull_request:
 
 permissions:
@@ -35,7 +35,7 @@ jobs:
       - name: Run forge coverage
         run: |
           set -o pipefail
-          forge coverage --report summary --report lcov 2>&1 | tee coverage-summary.txt
+          forge coverage --no-match-coverage "^(test|script)/" --report summary --report lcov 2>&1 | tee coverage-summary.txt
 
       - name: Enforce minimum coverage threshold
         run: |
