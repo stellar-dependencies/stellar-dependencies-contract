@@ -46,7 +46,7 @@ contract ShortlistRegistry {
 
     /// @notice Add an address to the shortlist.
     /// @param account The address to shortlist.
-    function shortlist(address account) external onlyOwner {
+    function add(address account) external onlyOwner {
         if (isShortlisted[account]) revert AlreadyShortlisted();
         isShortlisted[account] = true;
         emit Shortlisted(account, msg.sender);
@@ -54,7 +54,7 @@ contract ShortlistRegistry {
 
     /// @notice Remove an address from the shortlist.
     /// @param account The address to remove.
-    function unshortlist(address account) external onlyOwner {
+    function remove(address account) external onlyOwner {
         if (!isShortlisted[account]) revert NotShortlisted();
         isShortlisted[account] = false;
         emit Unshortlisted(account, msg.sender);
