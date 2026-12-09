@@ -50,8 +50,12 @@ contract ShortlistRegistryHandler is Test {
     /// @notice Total number of successful remove calls performed by the handler.
     uint256 public removeCalls;
 
-    constructor(ShortlistRegistry _registry, address[] memory _actors) {
+    /// @notice Owner the handler acts as when mutating the registry.
+    address public owner;
+
+    constructor(ShortlistRegistry _registry, address _owner, address[] memory _actors) {
         registry = _registry;
+        owner = _owner;
         for (uint256 i = 0; i < _actors.length; i++) {
             actors.push(_actors[i]);
         }
@@ -82,12 +86,13 @@ contract ShortlistRegistryHandler is Test {
     function add(uint256 seed) external {
         address who = _actorAt(seed);
         (bool found,) = _indexOfExpected(who);
+        // Duplicates revert by design; skip them so the run keeps making progress.
+        if (found) return;
 
+        vm.prank(owner);
         registry.add(who);
 
-        if (!found) {
-            expectedShortlisted.push(who);
-        }
+        expectedShortlisted.push(who);
         addCalls++;
     }
 
@@ -95,16 +100,17 @@ contract ShortlistRegistryHandler is Test {
     function remove(uint256 seed) external {
         address who = _actorAt(seed);
         (bool found, uint256 index) = _indexOfExpected(who);
+        // Removing a non-member reverts by design; skip it.
+        if (!found) return;
 
+        vm.prank(owner);
         registry.remove(who);
 
-        if (found) {
-            uint256 last = expectedShortlisted.length - 1;
-            if (index != last) {
-                expectedShortlisted[index] = expectedShortlisted[last];
-            }
-            expectedShortlisted.pop();
+        uint256 last = expectedShortlisted.length - 1;
+        if (index != last) {
+            expectedShortlisted[index] = expectedShortlisted[last];
         }
+        expectedShortlisted.pop();
         removeCalls++;
     }
 
@@ -134,7 +140,7 @@ contract ShortlistRegistryInvariantTest is Test {
         actors[3] = address(0x4);
         actors[4] = address(0x5);
 
-        handler = new ShortlistRegistryHandler(registry, actors);
+        handler = new ShortlistRegistryHandler(registry, owner, actors);
 
         // Only the handler should drive state changes during invariant runs.
         targetContract(address(handler));
