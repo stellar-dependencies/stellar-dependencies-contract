@@ -143,6 +143,72 @@ contract ShortlistRegistryTest is Test {
     }
 
     // ---------------------------------------------------------------------
+    // remove
+    // ---------------------------------------------------------------------
+
+    function test_Remove_UnshortlistsAccount() public {
+        _addAs(alice);
+        vm.prank(owner);
+        registry.remove(alice);
+        assertFalse(registry.isShortlisted(alice));
+        assertEq(registry.shortlistedCount(), 0);
+    }
+
+    function test_Remove_EmitsUnshortlisted() public {
+        _addAs(alice);
+        vm.expectEmit(true, true, false, false);
+        emit Unshortlisted(alice, owner);
+        vm.prank(owner);
+        registry.remove(alice);
+    }
+
+    function test_Remove_RevertsWhenNotShortlisted() public {
+        vm.prank(owner);
+        vm.expectRevert(ShortlistRegistry.NotShortlisted.selector);
+        registry.remove(alice);
+    }
+
+    function test_Remove_RevertsOnSecondRemoval() public {
+        _addAs(alice);
+        vm.startPrank(owner);
+        registry.remove(alice);
+        vm.expectRevert(ShortlistRegistry.NotShortlisted.selector);
+        registry.remove(alice);
+        vm.stopPrank();
+    }
+
+    function test_Remove_MiddleEntrySwapsLastIntoPlace() public {
+        _addAs(alice);
+        _addAs(bob);
+        _addAs(carol);
+
+        vm.prank(owner);
+        registry.remove(alice);
+
+        assertEq(registry.shortlistedCount(), 2);
+        assertEq(registry.shortlistedAt(0), carol);
+        assertEq(registry.shortlistedAt(1), bob);
+    }
+
+    function test_Remove_ThenReAdd() public {
+        _addAs(alice);
+        _addAs(bob);
+        vm.prank(owner);
+        registry.remove(alice);
+        _addAs(alice);
+
+        assertTrue(registry.isShortlisted(alice));
+        assertEq(registry.shortlistedCount(), 2);
+        assertEq(registry.shortlistedAt(1), alice);
+
+        // The moved entry must still be removable (position index stayed in sync).
+        vm.prank(owner);
+        registry.remove(bob);
+        assertEq(registry.shortlistedCount(), 1);
+        assertEq(registry.shortlistedAt(0), alice);
+    }
+
+    // ---------------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------------
 
