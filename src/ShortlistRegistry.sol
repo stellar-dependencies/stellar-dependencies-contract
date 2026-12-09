@@ -36,6 +36,10 @@ contract ShortlistRegistry {
     error AlreadyShortlisted();
     /// @notice The address is not shortlisted.
     error NotShortlisted();
+    /// @notice An index was outside the bounds of the shortlist.
+    /// @param index The requested index.
+    /// @param length The current shortlist length.
+    error IndexOutOfBounds(uint256 index, uint256 length);
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
@@ -92,5 +96,14 @@ contract ShortlistRegistry {
     /// @return A copy of the shortlist.
     function getShortlisted() external view returns (address[] memory) {
         return _shortlisted;
+    }
+
+    /// @notice Return the shortlisted address at `index`.
+    /// @param index Zero-based index into the shortlist.
+    /// @return The address stored at that index.
+    function shortlistedAt(uint256 index) external view returns (address) {
+        uint256 length = _shortlisted.length;
+        if (index >= length) revert IndexOutOfBounds(index, length);
+        return _shortlisted[index];
     }
 }
