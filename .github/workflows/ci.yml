@@ -49,4 +49,4 @@ jobs:
         run: ./scripts/export-abi.sh --check
 
       - name: Docs build
-        run: forge doc --build
+        run: forge doc --out "${RUNNER_TEMP}/forge-doc"
