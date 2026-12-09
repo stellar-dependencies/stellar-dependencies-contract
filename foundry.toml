@@ -27,3 +27,8 @@ bracket_spacing = false
 int_types = "long"
 quote_style = "double"
 number_underscore = "thousands"
+
+[lint]
+# Batch operations are intentionally all-or-nothing: a single invalid entry
+# must revert the whole batch, so reverts inside the batch loop are by design.
+exclude_lints = ["require-revert-in-loop"]
