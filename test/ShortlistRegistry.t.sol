@@ -237,6 +237,64 @@ contract ShortlistRegistryTest is Test {
     }
 
     // ---------------------------------------------------------------------
+    // Pagination
+    // ---------------------------------------------------------------------
+
+    function test_Page_FullAndPartial() public {
+        vm.prank(owner);
+        registry.addMany(_accounts(5, 7));
+        address[] memory all = registry.getShortlisted();
+
+        address[] memory first = registry.getShortlistedPage(0, 2);
+        assertEq(first.length, 2);
+        assertEq(first[0], all[0]);
+        assertEq(first[1], all[1]);
+
+        address[] memory tail = registry.getShortlistedPage(3, 10);
+        assertEq(tail.length, 2);
+        assertEq(tail[0], all[3]);
+        assertEq(tail[1], all[4]);
+    }
+
+    function test_Page_OffsetPastEndIsEmpty() public {
+        _addAs(alice);
+        assertEq(registry.getShortlistedPage(1, 5).length, 0);
+        assertEq(registry.getShortlistedPage(100, 5).length, 0);
+    }
+
+    function test_Page_ZeroLimitIsEmpty() public {
+        _addAs(alice);
+        assertEq(registry.getShortlistedPage(0, 0).length, 0);
+    }
+
+    function test_Page_MaxLimitDoesNotOverflow() public {
+        _addAs(alice);
+        _addAs(bob);
+        address[] memory page = registry.getShortlistedPage(1, type(uint256).max);
+        assertEq(page.length, 1);
+        assertEq(page[0], bob);
+    }
+
+    function testFuzz_Page_ConcatenationEqualsFullList(uint8 n, uint8 pageSize) public {
+        n = uint8(bound(n, 0, 60));
+        pageSize = uint8(bound(pageSize, 1, 25));
+        if (n > 0) {
+            vm.prank(owner);
+            registry.addMany(_accounts(n, 99));
+        }
+        address[] memory all = registry.getShortlisted();
+
+        uint256 seen;
+        for (uint256 offset = 0; offset < n; offset += pageSize) {
+            address[] memory page = registry.getShortlistedPage(offset, pageSize);
+            for (uint256 i = 0; i < page.length; ++i) {
+                assertEq(page[i], all[seen++]);
+            }
+        }
+        assertEq(seen, n);
+    }
+
+    // ---------------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------------
 
