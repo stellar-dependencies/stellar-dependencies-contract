@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.13;
+pragma solidity ^0.8.24;
 
-import {Script} from "forge-std/Script.sol";
+import {Script, console2} from "forge-std/Script.sol";
 import {ShortlistRegistry} from "../src/ShortlistRegistry.sol";
 
 /// @title Deploy
@@ -14,21 +14,31 @@ import {ShortlistRegistry} from "../src/ShortlistRegistry.sol";
 ///          --account <keystore-account-name> \
 ///          --broadcast
 ///
-///      When using --account, the PRIVATE_KEY environment variable is not
-///      required; Foundry resolves the signer from the keystore.
+///      The registry owner defaults to the broadcasting address. Set
+///      REGISTRY_OWNER to hand ownership to a different address (for example a
+///      multisig) at deployment time.
 contract Deploy is Script {
     /// @notice Deploys the ShortlistRegistry contract.
     /// @return registry The deployed ShortlistRegistry instance.
     function run() external returns (ShortlistRegistry registry) {
-        // Read the deployer private key from the environment. This is only
-        // used when broadcasting with a raw key; when running with
-        // `--account`, Foundry supplies the signer and this value is unused.
         uint256 deployerPrivateKey = vm.envOr("PRIVATE_KEY", uint256(0));
 
-        vm.startBroadcast(deployerPrivateKey);
+        if (deployerPrivateKey != 0) {
+            vm.startBroadcast(deployerPrivateKey);
+        } else {
+            // --account / --sender / --ledger: Foundry supplies the signer.
+            vm.startBroadcast();
+        }
 
-        registry = new ShortlistRegistry();
+        (, address sender,) = vm.readCallers();
+        address owner = vm.envOr("REGISTRY_OWNER", sender);
+
+        registry = new ShortlistRegistry(owner);
 
         vm.stopBroadcast();
+
+        console2.log("ShortlistRegistry deployed at", address(registry));
+        console2.log("Owner", owner);
+        console2.log("Version", registry.VERSION());
     }
 }
