@@ -42,9 +42,9 @@ jobs:
           set -euo pipefail
           echo "Required minimum line coverage: ${MIN_COVERAGE}%"
 
-          # Parse the "Total" row of the summary table.
-          # Example row:
-          # | Total | 123 | 100 | 81.30% | 5 | 90.00% | 10 | 95.00% | 2 |
+          # Parse the "Total" row of the summary table. Current Foundry format:
+          # | Total | 100.00% (69/69) | 100.00% (79/79) | 100.00% (16/16) | 100.00% (16/16) |
+          # Columns: File | % Lines | % Statements | % Branches | % Funcs
           total_line=$(grep -E '^\|\s*Total\s*\|' coverage-summary.txt | head -n 1 || true)
 
           if [ -z "${total_line}" ]; then
@@ -53,9 +53,8 @@ jobs:
             exit 1
           fi
 
-          # Extract the "Lines %" column (4th column: Total, Lines, Statements, Lines %, ...).
-          # Columns: Total | Lines | Statements | Lines % | Branches | Branches % | Funcs | Funcs % | ...
-          lines_pct=$(echo "${total_line}" | awk -F'|' '{gsub(/[ %]/,"",$5); print $5}')
+          # Field 3 is "% Lines"; keep only the leading percentage number.
+          lines_pct=$(echo "${total_line}" | awk -F'|' '{ if (match($3, /[0-9]+(\.[0-9]+)?%/)) print substr($3, RSTART, RLENGTH - 1) }')
 
           if [ -z "${lines_pct}" ]; then
             echo "::error::Could not parse line coverage percentage from: ${total_line}"
