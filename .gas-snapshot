@@ -1,5 +1,4 @@
-DeployTest:test_Run_OwnerDefaultsToDeployer() (gas: 2095932)
-DeployTest:test_Run_UsesRegistryOwnerOverride() (gas: 2090973)
+DeployTest:test_Run_OwnerResolution() (gas: 4183150)
 ShortlistRegistryTest:test_AcceptOwnership_CompletesTransfer() (gas: 110122)
 ShortlistRegistryTest:test_AcceptOwnership_NewOwnerCanWriteOldCannot() (gas: 246931)
 ShortlistRegistryTest:test_AcceptOwnership_RevertsForOthers() (gas: 87041)

@@ -10,19 +10,24 @@ contract DeployTest is Test {
     // Well-known anvil test key #0; never holds real funds.
     uint256 internal constant ANVIL_KEY = 0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80;
 
-    function test_Run_OwnerDefaultsToDeployer() public {
+    /// @dev Environment variables are process-wide and forge runs tests in
+    ///      parallel, so every scenario that mutates the environment lives in
+    ///      this single test to avoid cross-test races.
+    function test_Run_OwnerResolution() public {
         vm.setEnv("PRIVATE_KEY", vm.toString(ANVIL_KEY));
+
+        // Default: the broadcasting key becomes the owner.
         vm.setEnv("REGISTRY_OWNER", "");
         ShortlistRegistry registry = new Deploy().run();
-        assertEq(registry.owner(), vm.addr(ANVIL_KEY));
+        assertEq(registry.owner(), vm.addr(ANVIL_KEY), "owner should default to deployer");
         assertEq(registry.VERSION(), "0.3.0");
-    }
 
-    function test_Run_UsesRegistryOwnerOverride() public {
+        // Override: REGISTRY_OWNER hands ownership to another address.
         address multisig = makeAddr("multisig");
-        vm.setEnv("PRIVATE_KEY", vm.toString(ANVIL_KEY));
         vm.setEnv("REGISTRY_OWNER", vm.toString(multisig));
-        ShortlistRegistry registry = new Deploy().run();
-        assertEq(registry.owner(), multisig);
+        registry = new Deploy().run();
+        assertEq(registry.owner(), multisig, "REGISTRY_OWNER override ignored");
+
+        vm.setEnv("REGISTRY_OWNER", "");
     }
 }
