@@ -4,6 +4,9 @@ pragma solidity ^0.8.24;
 /// @title ShortlistRegistry
 /// @notice On-chain registry of shortlisted addresses with owner-gated writes.
 contract ShortlistRegistry {
+    /// @notice Semantic version of this contract's interface and behavior.
+    string public constant VERSION = "0.3.0";
+
     /// @notice Owner allowed to mutate the registry.
     address public owner;
 
