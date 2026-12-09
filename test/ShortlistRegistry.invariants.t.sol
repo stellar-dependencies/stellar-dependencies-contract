@@ -118,6 +118,23 @@ contract ShortlistRegistryHandler is Test {
         removeCalls++;
     }
 
+    /// @notice Number of completed ownership transfers.
+    uint256 public ownershipTransfers;
+
+    /// @notice Hand ownership to a new address via the two-step flow.
+    function rotateOwner(uint256 seed) external {
+        address next = address(uint160(bound(seed, 1, type(uint160).max)));
+        if (next == owner) return;
+
+        vm.prank(owner);
+        registry.transferOwnership(next);
+        vm.prank(next);
+        registry.acceptOwnership();
+
+        owner = next;
+        ownershipTransfers++;
+    }
+
     /// @notice Randomly add or remove based on the seed.
     function addOrRemove(uint256 seed) external {
         if (seed % 2 == 0) {
@@ -189,9 +206,11 @@ contract ShortlistRegistryInvariantTest is Test {
         }
     }
 
-    /// @notice I3: owner is never the zero address.
+    /// @notice I3: owner is never zero and only changes via the two-step flow.
     function invariant_OwnerNotZero() public view {
         assertTrue(registry.owner() != address(0), "I3: owner is zero address");
+        assertEq(registry.owner(), handler.owner(), "I3: owner changed outside an ownership transfer");
+        assertEq(registry.pendingOwner(), address(0), "I3: transfer left a dangling pending owner");
     }
 
     /// @notice I4: removed addresses are not shortlisted.
