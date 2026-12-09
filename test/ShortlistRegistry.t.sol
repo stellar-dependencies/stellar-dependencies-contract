@@ -295,6 +295,108 @@ contract ShortlistRegistryTest is Test {
     }
 
     // ---------------------------------------------------------------------
+    // Batch operations
+    // ---------------------------------------------------------------------
+
+    function test_AddMany_AddsAll() public {
+        address[] memory list = _accounts(10, 1);
+        vm.prank(owner);
+        registry.addMany(list);
+        assertEq(registry.shortlistedCount(), 10);
+        for (uint256 i = 0; i < list.length; ++i) {
+            assertTrue(registry.isShortlisted(list[i]));
+        }
+    }
+
+    function test_AddMany_EmitsPerAccount() public {
+        address[] memory list = _accounts(2, 1);
+        vm.expectEmit(true, true, false, false);
+        emit Shortlisted(list[0], owner);
+        vm.expectEmit(true, true, false, false);
+        emit Shortlisted(list[1], owner);
+        vm.prank(owner);
+        registry.addMany(list);
+    }
+
+    function test_AddMany_RevertsOnEmpty() public {
+        vm.prank(owner);
+        vm.expectRevert(ShortlistRegistry.EmptyBatch.selector);
+        registry.addMany(new address[](0));
+    }
+
+    function test_AddMany_RevertsWhenTooLarge() public {
+        uint256 max = registry.MAX_BATCH_SIZE();
+        vm.prank(owner);
+        vm.expectRevert(abi.encodeWithSelector(ShortlistRegistry.BatchTooLarge.selector, max + 1, max));
+        registry.addMany(_accounts(max + 1, 1));
+    }
+
+    function test_AddMany_AcceptsExactlyMaxBatch() public {
+        uint256 max = registry.MAX_BATCH_SIZE();
+        vm.prank(owner);
+        registry.addMany(_accounts(max, 1));
+        assertEq(registry.shortlistedCount(), max);
+    }
+
+    function test_AddMany_IsAtomicOnInternalDuplicate() public {
+        address[] memory list = new address[](3);
+        list[0] = alice;
+        list[1] = bob;
+        list[2] = alice;
+        vm.prank(owner);
+        vm.expectRevert(ShortlistRegistry.AlreadyShortlisted.selector);
+        registry.addMany(list);
+        assertFalse(registry.isShortlisted(alice));
+        assertFalse(registry.isShortlisted(bob));
+        assertEq(registry.shortlistedCount(), 0);
+    }
+
+    function test_AddMany_RevertsOnZeroAddress() public {
+        address[] memory list = new address[](2);
+        list[0] = alice;
+        vm.prank(owner);
+        vm.expectRevert(ShortlistRegistry.ZeroAddress.selector);
+        registry.addMany(list);
+    }
+
+    function test_RemoveMany_RemovesAll() public {
+        address[] memory list = _accounts(10, 1);
+        vm.startPrank(owner);
+        registry.addMany(list);
+        registry.removeMany(list);
+        vm.stopPrank();
+        assertEq(registry.shortlistedCount(), 0);
+        for (uint256 i = 0; i < list.length; ++i) {
+            assertFalse(registry.isShortlisted(list[i]));
+        }
+    }
+
+    function test_RemoveMany_RevertsOnEmpty() public {
+        vm.prank(owner);
+        vm.expectRevert(ShortlistRegistry.EmptyBatch.selector);
+        registry.removeMany(new address[](0));
+    }
+
+    function test_RemoveMany_RevertsWhenTooLarge() public {
+        uint256 max = registry.MAX_BATCH_SIZE();
+        vm.prank(owner);
+        vm.expectRevert(abi.encodeWithSelector(ShortlistRegistry.BatchTooLarge.selector, max + 1, max));
+        registry.removeMany(_accounts(max + 1, 1));
+    }
+
+    function test_RemoveMany_IsAtomicOnMissingEntry() public {
+        _addAs(alice);
+        address[] memory list = new address[](2);
+        list[0] = alice;
+        list[1] = bob;
+        vm.prank(owner);
+        vm.expectRevert(ShortlistRegistry.NotShortlisted.selector);
+        registry.removeMany(list);
+        assertTrue(registry.isShortlisted(alice));
+        assertEq(registry.shortlistedCount(), 1);
+    }
+
+    // ---------------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------------
 
