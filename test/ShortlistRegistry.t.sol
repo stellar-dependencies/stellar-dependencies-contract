@@ -397,6 +397,93 @@ contract ShortlistRegistryTest is Test {
     }
 
     // ---------------------------------------------------------------------
+    // Ownership
+    // ---------------------------------------------------------------------
+
+    function test_TransferOwnership_SetsPendingOwner() public {
+        vm.expectEmit(true, true, false, false);
+        emit OwnershipTransferStarted(owner, alice);
+        vm.prank(owner);
+        registry.transferOwnership(alice);
+        assertEq(registry.pendingOwner(), alice);
+        assertEq(registry.owner(), owner, "owner must not change until accepted");
+    }
+
+    function test_TransferOwnership_RevertsOnZero() public {
+        vm.prank(owner);
+        vm.expectRevert(ShortlistRegistry.ZeroAddress.selector);
+        registry.transferOwnership(address(0));
+    }
+
+    function test_TransferOwnership_ReplacesNominee() public {
+        vm.startPrank(owner);
+        registry.transferOwnership(alice);
+        registry.transferOwnership(bob);
+        vm.stopPrank();
+        assertEq(registry.pendingOwner(), bob);
+
+        vm.prank(alice);
+        vm.expectRevert(ShortlistRegistry.NotPendingOwner.selector);
+        registry.acceptOwnership();
+    }
+
+    function test_AcceptOwnership_CompletesTransfer() public {
+        vm.prank(owner);
+        registry.transferOwnership(alice);
+
+        vm.expectEmit(true, true, false, false);
+        emit OwnershipTransferred(owner, alice);
+        vm.prank(alice);
+        registry.acceptOwnership();
+
+        assertEq(registry.owner(), alice);
+        assertEq(registry.pendingOwner(), address(0));
+    }
+
+    function test_AcceptOwnership_RevertsForOthers() public {
+        vm.prank(owner);
+        registry.transferOwnership(alice);
+        vm.prank(stranger);
+        vm.expectRevert(ShortlistRegistry.NotPendingOwner.selector);
+        registry.acceptOwnership();
+    }
+
+    function test_AcceptOwnership_RevertsWhenNothingPending() public {
+        vm.prank(stranger);
+        vm.expectRevert(ShortlistRegistry.NotPendingOwner.selector);
+        registry.acceptOwnership();
+    }
+
+    function test_AcceptOwnership_NewOwnerCanWriteOldCannot() public {
+        vm.prank(owner);
+        registry.transferOwnership(alice);
+        vm.prank(alice);
+        registry.acceptOwnership();
+
+        vm.prank(alice);
+        registry.add(bob);
+        assertTrue(registry.isShortlisted(bob));
+
+        vm.prank(owner);
+        vm.expectRevert(ShortlistRegistry.NotOwner.selector);
+        registry.add(carol);
+    }
+
+    function test_CancelOwnershipTransfer_ClearsPending() public {
+        vm.startPrank(owner);
+        registry.transferOwnership(alice);
+        vm.expectEmit(true, true, false, false);
+        emit OwnershipTransferCancelled(owner, alice);
+        registry.cancelOwnershipTransfer();
+        vm.stopPrank();
+
+        assertEq(registry.pendingOwner(), address(0));
+        vm.prank(alice);
+        vm.expectRevert(ShortlistRegistry.NotPendingOwner.selector);
+        registry.acceptOwnership();
+    }
+
+    // ---------------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------------
 
