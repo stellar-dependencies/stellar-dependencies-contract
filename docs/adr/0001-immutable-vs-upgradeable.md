@@ -7,8 +7,8 @@
 
 ## Context
 
-Our smart contracts hold user funds and define critical business logic. A key
-architectural decision is whether deployed contracts should be **immutable**
+`ShortlistRegistry` holds no funds, but it defines data that downstream systems
+trust. A key architectural decision is whether deployed contracts should be **immutable**
 (cannot be changed after deployment) or **upgradeable** (logic can be replaced
 via a proxy pattern such as UUPS or Transparent Proxy).
 
