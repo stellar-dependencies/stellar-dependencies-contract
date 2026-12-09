@@ -58,30 +58,14 @@ contract ShortlistRegistry {
     /// @dev Reverts with ZeroAddress for address(0) and AlreadyShortlisted for duplicates.
     /// @param account The address to shortlist.
     function add(address account) external onlyOwner {
-        if (account == address(0)) revert ZeroAddress();
-        if (isShortlisted[account]) revert AlreadyShortlisted();
-        isShortlisted[account] = true;
-        _shortlisted.push(account);
-        _positionOf[account] = _shortlisted.length;
-        emit Shortlisted(account, msg.sender);
+        _add(account);
     }
 
     /// @notice Remove an address from the shortlist.
     /// @dev Uses swap-and-pop, so removal is O(1) and does not preserve order.
     /// @param account The address to remove.
     function remove(address account) external onlyOwner {
-        if (!isShortlisted[account]) revert NotShortlisted();
-        uint256 index = _positionOf[account] - 1;
-        uint256 lastIndex = _shortlisted.length - 1;
-        if (index != lastIndex) {
-            address last = _shortlisted[lastIndex];
-            _shortlisted[index] = last;
-            _positionOf[last] = index + 1;
-        }
-        _shortlisted.pop();
-        delete _positionOf[account];
-        isShortlisted[account] = false;
-        emit Unshortlisted(account, msg.sender);
+        _remove(account);
     }
 
     /// @notice Number of currently shortlisted addresses.
@@ -124,5 +108,31 @@ contract ShortlistRegistry {
         for (uint256 i = offset; i < end; ++i) {
             page[i - offset] = _shortlisted[i];
         }
+    }
+
+    /// @dev Shared implementation for single and batch adds.
+    function _add(address account) private {
+        if (account == address(0)) revert ZeroAddress();
+        if (isShortlisted[account]) revert AlreadyShortlisted();
+        isShortlisted[account] = true;
+        _shortlisted.push(account);
+        _positionOf[account] = _shortlisted.length;
+        emit Shortlisted(account, msg.sender);
+    }
+
+    /// @dev Shared implementation for single and batch removals (swap-and-pop).
+    function _remove(address account) private {
+        if (!isShortlisted[account]) revert NotShortlisted();
+        uint256 index = _positionOf[account] - 1;
+        uint256 lastIndex = _shortlisted.length - 1;
+        if (index != lastIndex) {
+            address last = _shortlisted[lastIndex];
+            _shortlisted[index] = last;
+            _positionOf[last] = index + 1;
+        }
+        _shortlisted.pop();
+        delete _positionOf[account];
+        isShortlisted[account] = false;
+        emit Unshortlisted(account, msg.sender);
     }
 }
