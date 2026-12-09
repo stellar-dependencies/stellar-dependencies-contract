@@ -142,6 +142,9 @@ contract ShortlistRegistry {
     /// @param accounts The addresses to shortlist.
     function addMany(address[] calldata accounts) external onlyOwner {
         _checkBatch(accounts.length);
+        // A successful batch always grows the list by exactly accounts.length,
+        // so fail fast before doing any per-entry work.
+        if (_shortlisted.length + accounts.length > MAX_SHORTLIST_SIZE) revert ShortlistFull();
         for (uint256 i = 0; i < accounts.length; ++i) {
             _add(accounts[i]);
         }

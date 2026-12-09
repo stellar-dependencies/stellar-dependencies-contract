@@ -318,6 +318,26 @@ contract ShortlistRegistryTest is Test {
         registry.addMany(list);
     }
 
+    function test_AddMany_RevertsUpFrontWhenBatchWouldOverflowCap() public {
+        uint256 max = registry.MAX_SHORTLIST_SIZE();
+        uint256 batch = registry.MAX_BATCH_SIZE();
+        for (uint256 i = 0; i < max / batch - 1; ++i) {
+            vm.prank(owner);
+            registry.addMany(_accounts(batch, i));
+        }
+        vm.prank(owner);
+        registry.addMany(_accounts(batch - 1, 1_000));
+        assertEq(registry.shortlistedCount(), max - 1);
+
+        vm.prank(owner);
+        vm.expectRevert(ShortlistRegistry.ShortlistFull.selector);
+        registry.addMany(_accounts(2, 2_000));
+
+        // Exactly filling the last slot still works.
+        _addAs(alice);
+        assertEq(registry.shortlistedCount(), max);
+    }
+
     function test_AddMany_RevertsOnEmpty() public {
         vm.prank(owner);
         vm.expectRevert(ShortlistRegistry.EmptyBatch.selector);
