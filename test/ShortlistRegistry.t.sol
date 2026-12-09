@@ -326,12 +326,12 @@ contract ShortlistRegistryTest is Test {
             registry.addMany(_accounts(batch, i));
         }
         vm.prank(owner);
-        registry.addMany(_accounts(batch - 1, 1_000));
+        registry.addMany(_accounts(batch - 1, 1000));
         assertEq(registry.shortlistedCount(), max - 1);
 
         vm.prank(owner);
         vm.expectRevert(ShortlistRegistry.ShortlistFull.selector);
-        registry.addMany(_accounts(2, 2_000));
+        registry.addMany(_accounts(2, 2000));
 
         // Exactly filling the last slot still works.
         _addAs(alice);
