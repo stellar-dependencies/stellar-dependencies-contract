@@ -209,6 +209,34 @@ contract ShortlistRegistryTest is Test {
     }
 
     // ---------------------------------------------------------------------
+    // Views
+    // ---------------------------------------------------------------------
+
+    function test_GetShortlisted_EmptyByDefault() public view {
+        assertEq(registry.getShortlisted().length, 0);
+    }
+
+    function test_GetShortlisted_ReturnsAll() public {
+        _addAs(alice);
+        _addAs(bob);
+        address[] memory list = registry.getShortlisted();
+        assertEq(list.length, 2);
+        assertEq(list[0], alice);
+        assertEq(list[1], bob);
+    }
+
+    function test_ShortlistedAt_RevertsOutOfBounds() public {
+        _addAs(alice);
+        vm.expectRevert(abi.encodeWithSelector(ShortlistRegistry.IndexOutOfBounds.selector, 1, 1));
+        registry.shortlistedAt(1);
+    }
+
+    function test_ShortlistedAt_RevertsWhenEmpty() public {
+        vm.expectRevert(abi.encodeWithSelector(ShortlistRegistry.IndexOutOfBounds.selector, 0, 0));
+        registry.shortlistedAt(0);
+    }
+
+    // ---------------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------------
 
