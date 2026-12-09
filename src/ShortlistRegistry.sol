@@ -88,6 +88,17 @@ contract ShortlistRegistry {
         }
     }
 
+    /// @notice Remove several addresses from the shortlist in one transaction.
+    /// @dev All-or-nothing: if any address is not shortlisted (including a
+    ///      repeat within `accounts`) the whole call reverts.
+    /// @param accounts The addresses to remove.
+    function removeMany(address[] calldata accounts) external onlyOwner {
+        _checkBatch(accounts.length);
+        for (uint256 i = 0; i < accounts.length; ++i) {
+            _remove(accounts[i]);
+        }
+    }
+
     /// @notice Number of currently shortlisted addresses.
     /// @return The size of the shortlist.
     function shortlistedCount() external view returns (uint256) {
